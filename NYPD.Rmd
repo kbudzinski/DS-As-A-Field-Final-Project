@@ -1,0 +1,67 @@
+---
+title: "MyFirstRmd"
+author: "Kevin Budzinski"
+date: "2026-11-06"
+output:
+  pdf_document: default
+  html_document: default
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(tidyverse)
+library(lubridate)
+```
+
+```{r get_nyp_data}
+## Import NYPD Data
+url_in <- "https://data.cityofnewyork.us/api/v3/views/833y-fsy8/export.csv?accessType=DOWNLOAD"
+```
+
+```{r read_csv}
+data <- read_csv("https://data.cityofnewyork.us/api/v3/views/833y-fsy8/export.csv?accessType=DOWNLOAD")
+summary(data)
+glimpse(data)
+```
+```{r clean_data}
+data <- data %>%
+  mutate(OCCUR_DATE = mdy(OCCUR_DATE)) %>%
+  select(-X_COORD_CD, -Y_COORD_CD, -Latitude, -Longitude, -Lon_Lat)
+summary(data)
+```
+
+```{r viz1}
+data %>%
+  count(year = year(OCCUR_DATE)) %>%
+  ggplot(aes(x = year, y = n)) +
+  geom_line() +
+  labs(
+    title = "NYC Shootings by Year",
+    x = "Year",
+    y = "Number of Shootings"
+  )
+```
+``` {r viz2}
+data %>%
+  count(BORO) %>%
+  ggplot(aes(x = BORO, y = n)) +
+  geom_col() +
+  labs(
+    title = "NYC Shootings by Borough",
+    x = "Borough",
+    y = "Number of Shootings"
+  )
+```
+
+```{r borough_analysis}
+data %>%
+  count(BORO, name = "shootings") %>%
+  mutate(percent = round(shootings / sum(shootings) * 100, 1)) %>%
+  arrange(desc(shootings))
+```
+
+The analysis shows that Brooklyn accounts for 39.3% of all recorded shootings, while Staten Island has the fewest shootings at only 2.8%. This raises an interesting question of whether these differences are primarily correlated with population or if other socioeconomic factors are of greater influence.
+
+
+## Conclusion
+After analyzing this data set, there is shown to be significant differences in shooting patterns across all the boroughs. Brooklyn accounted for the largest percentage of shootings at 39.3%, and Staten Island accounted for the fewest at 2.8%. There are potential sources of bias such as differences in police reporting and lack of population adjustments when comparing boroughs. My personal bias could involve preconceived assumptions about crime in certain areas of NYC. To mitigate this, I focused on what the data said and went in with an open mind instead of searching for data that supported any possible assumptions. Future analysis, including population and socioeconomic factors, could help provide a more complete understanding.

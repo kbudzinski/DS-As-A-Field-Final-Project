@@ -1,0 +1,125 @@
+---
+title: "Final Project Part 2"
+author: "Kevin Budzinski"
+date: "2026-12-04"
+output:
+  pdf_document: default
+  html_document: default
+---
+## How did the United States compare to the rest of the world in terms of COVID-19 case fatality rates?
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+
+library(tidyverse)
+library(lubridate)
+```
+```{r get_jhu_data}
+url_in <- "https://raw.githubusercontent.com/CSSEGISandData/COVID-19/master/csse_covid_19_data/csse_covid_19_time_series/"
+file_names <- c(
+  "time_series_covid19_confirmed_global.csv",
+  "time_series_covid19_deaths_global.csv",
+  "time_series_covid19_confirmed_US.csv",
+  "time_series_covid19_deaths_US.csv"
+)
+
+urls <- str_c(url_in, file_names)
+urls
+```
+
+```{r import_data, message = FALSE}
+global_cases <- read_csv(urls[1])
+global_deaths <- read_csv(urls[2])
+US_cases <- read_csv(urls[3])
+US_deaths <- read_csv(urls[4])
+```
+```{r clean_data}
+global_cases <- global_cases %>%
+  pivot_longer(cols = -c(`Province/State`,
+                         `Country/Region`, Lat, Long),
+               names_to = "date",
+               values_to = "cases") %>%
+  select(-c(Lat, Long))
+
+global_deaths <- global_deaths %>%
+  pivot_longer(cols = -c(`Province/State`,
+                         `Country/Region`, Lat, Long),
+               names_to = "date",
+               values_to = "deaths") %>%
+  select(-c(Lat, Long))
+
+global <- global_cases %>%
+  full_join(global_deaths) %>%
+  rename(Country_Region = `Country/Region`,
+         Province_State = `Province/State`) %>%
+  mutate(date = mdy(date))
+
+country_data <- global %>%
+  group_by(Country_Region, date) %>%
+  summarise(
+    cases = sum(cases, na.rm = TRUE),
+    deaths = sum(deaths, na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
+  filter(cases > 0) %>%
+  mutate(CFR = (deaths / cases) * 100)
+```
+## Visualization 1: Case Fatality Rate Over Time
+```{r Fatality_Rate_viz}
+comparison <- country_data %>%
+  mutate(Region = ifelse(Country_Region == "US", "USA", "Rest of World")) %>%
+  group_by(date, Region) %>%
+  summarise(CFR = mean(CFR), .groups = "drop")
+
+ggplot(comparison, aes(x = date, y = CFR, color = Region)) +
+  geom_line() +
+  labs(title = "COVID-19 Fatality Rate Over Time",
+       x = "Date",
+       y = "Case Fatality Rate (%)")
+```
+### Analysis
+
+In early 2020, the case fatality rate fluctuated greatly, especially in the United States. This is likely due to the fact that testing availability was very limited and many mild cases went undetected. Over time, the fatality rate dropped significantly, likely because doctors became better at treating serious cases of COVID-19, as well as more mild cases being tested for and recorded. Vaccinations and increased immunity may have also contributed to this decline.
+
+## Visulization 2: Final Fatality Rate
+``` {r country_data_viz}
+final_comparison <- comparison %>%
+  filter(date == max(date))
+
+ggplot(final_comparison, aes(x = Region, y = CFR, fill = Region)) +
+  geom_col() +
+  labs(title = "Final COVID-19 Case Fatality Rates",
+       x = "Region",
+       y = "Case Fatality Rate (%)")
+```
+
+### Analysis
+At the end of the data collection period, the United States had just over a 1% case fatality rate, while the rest of the world had approximately a 4.5% case fatality rate. This suggests that the US had experienced fewer deaths per case than the average country. This could however, be misleading due to testing availability discrepancies across countries.
+
+## Model
+```{r model}
+final_data <- country_data %>%
+  filter(date == max(date), cases >= 100, deaths > 0, CFR <= 100)
+
+other_countries <- final_data %>%
+  filter(Country_Region != "US")
+
+usa <- final_data %>%
+  filter(Country_Region == "US")
+
+model <- lm(log(deaths) ~ log(cases), data = other_countries)
+
+ggplot(other_countries, aes(x = log(cases), y = log(deaths))) +
+  geom_point() +
+  geom_abline(intercept = coef(model)[1],
+              slope = coef(model)[2]) +
+  geom_point(data = usa, color = "red", size = 4) +
+  labs(title = "Linear Regression of COVID-19 Cases and Deaths",
+       subtitle = "Red point represents the United States",
+       x = "Log of Total Cases",
+       y = "Log of Total Deaths")
+
+summary(model)
+```
+### Analysis
+The linear regression model indicates that the more Covid-19 cases a country has, the more deaths the country experiences. The R-squared value of about 0.834 demonstrates a strong relationship between cases and deaths. This model can provide a benchmark for how the United States performed compared to other countries. However, this model does not account for differences in healthcare quality or testing availability, which could greatly impact these results.
+
